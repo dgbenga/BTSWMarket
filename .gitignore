@@ -12,9 +12,14 @@
 /data/*.db-shm
 /data/*.db-wal
 
-# env files
+# env & secret key files
 .env*
 !.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+.vercel
 
 # logs & debug
 npm-debug.log*

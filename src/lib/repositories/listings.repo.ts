@@ -1,6 +1,18 @@
 import { getDb } from "@/lib/db/sqlite";
+import {
+  SEED_CATEGORIES,
+  SEED_LISTINGS,
+  SEED_REVIEWS,
+  SEED_USERS,
+  SEED_WORKSHOPS,
+} from "@/lib/db/seed-data";
 import type { CurrencyCode } from "@/lib/currency";
-import type { ListingDTO, ListingType, MarketplaceStatsDTO, WorkshopDTO } from "@/lib/db/types";
+import type {
+  ListingDTO,
+  ListingType,
+  MarketplaceStatsDTO,
+  WorkshopDTO,
+} from "@/lib/db/types";
 
 interface ListingRow {
   id: string;
@@ -89,8 +101,58 @@ function mapListing(row: ListingRow): ListingDTO {
   };
 }
 
+function mapSeedListingFallback(limit: number): ListingDTO[] {
+  return [...SEED_LISTINGS]
+    .sort((a, b) => b.isFeatured - a.isFeatured)
+    .slice(0, limit)
+    .map((item) => {
+      const vendor = SEED_USERS.find((u) => u.id === item.vendorId);
+      const cat = SEED_CATEGORIES.find((c) => c.id === item.categoryId);
+      const revs = SEED_REVIEWS.filter((r) => r.listingId === item.id);
+      return {
+        id: item.id,
+        slug: item.slug,
+        vendorId: item.vendorId,
+        vendorName: vendor?.fullName ?? "Verified STEM Vendor",
+        vendorUsername: vendor?.username ?? "STEM_SUPPLIER",
+        vendorAvatar: vendor?.avatarUrl ?? null,
+        vendorCity: vendor?.city ?? item.locationCity,
+        vendorCountry: vendor?.country ?? item.locationCountry,
+        vendorVerified: vendor?.verified ?? true,
+        reviewCount: revs.length,
+        averageRating: 5.0,
+        title: item.title,
+        description: item.description,
+        listingType: item.listingType,
+        categoryId: item.categoryId,
+        categoryName: cat?.name ?? "STEM Equipment",
+        categorySlug: cat?.slug ?? "robotics-coding",
+        subCategoryName: item.subCategoryName,
+        priceMinor: item.priceMinor,
+        baseCurrency: item.baseCurrency,
+        quantityAvailable: item.quantityAvailable,
+        brand: item.brand,
+        gradeLevel: item.gradeLevel,
+        condition: item.condition,
+        locationCity: item.locationCity,
+        locationCountry: item.locationCountry,
+        locationAddress: item.locationAddress,
+        images: item.images,
+        specs: item.specs,
+        isHidden: false,
+        isFeatured: Boolean(item.isFeatured),
+        status: "active",
+        createdAt: "2026-12-18T00:00:00.000Z",
+      };
+    });
+}
+
 export function getFeaturedListings(limit = 6): ListingDTO[] {
   const db = getDb();
+  if (!db) {
+    return mapSeedListingFallback(limit);
+  }
+
   const rows = db
     .prepare(
       `
@@ -122,6 +184,10 @@ export function getFeaturedListings(limit = 6): ListingDTO[] {
 
 export function getWorkshops(limit = 4): WorkshopDTO[] {
   const db = getDb();
+  if (!db) {
+    return SEED_WORKSHOPS.slice(0, limit);
+  }
+
   const rows = db
     .prepare(`SELECT * FROM workshops ORDER BY created_at DESC LIMIT ?`)
     .all(limit) as unknown as Array<{
@@ -153,9 +219,21 @@ export function getWorkshops(limit = 4): WorkshopDTO[] {
 
 export function getMarketplaceStats(): MarketplaceStatsDTO {
   const db = getDb();
-  const users = db.prepare("SELECT COUNT(*) as count FROM users WHERE role != 'admin'").get() as { count: number };
+  if (!db) {
+    return {
+      verifiedMembers: 120 + SEED_USERS.filter((u) => u.role !== "admin").length,
+      activeListings: 500 + SEED_LISTINGS.length,
+      averageRating: "4.92/5",
+    };
+  }
+
+  const users = db
+    .prepare("SELECT COUNT(*) as count FROM users WHERE role != 'admin'")
+    .get() as { count: number };
   const listings = db
-    .prepare("SELECT COUNT(*) as count FROM listings WHERE status = 'active' AND is_hidden = 0")
+    .prepare(
+      "SELECT COUNT(*) as count FROM listings WHERE status = 'active' AND is_hidden = 0"
+    )
     .get() as { count: number };
   return {
     verifiedMembers: 120 + Number(users?.count ?? 0),
