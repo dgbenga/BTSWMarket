@@ -23,9 +23,12 @@ export interface SqliteDbLike {
 
 type DatabaseSyncConstructor = new (dbPath: string) => SqliteDbLike;
 
+const SEED_CATALOG_VERSION = 2;
+
 const globalForSqlite = globalThis as unknown as {
   btswSqlite?: SqliteDbLike | null;
   btswInitialized?: boolean;
+  btswSeedVersion?: number;
 };
 
 function hashSeedPassword(plain: string): string {
@@ -249,13 +252,8 @@ function initSchema(db: SqliteDbLike) {
   `);
 }
 
-function seedIfEmpty(db: SqliteDbLike) {
-  const existing = db
-    .prepare("SELECT COUNT(*) as count FROM categories")
-    .get() as { count: number } | undefined;
-  if (existing && Number(existing.count) > 0) return;
-
-  const now = new Date().toISOString();
+function syncSeedCatalog(db: SqliteDbLike) {
+  const defaultNow = "2026-12-18T00:00:00.000Z";
   const pwHash = hashSeedPassword("DemoPass123!");
 
   const insertUser = db.prepare(`
@@ -285,8 +283,8 @@ function seedIfEmpty(db: SqliteDbLike) {
       u.city,
       u.country,
       u.preferredCurrency,
-      now,
-      now
+      defaultNow,
+      defaultNow
     );
     if (u.role !== "admin") {
       insertVerification.run(
@@ -296,14 +294,14 @@ function seedIfEmpty(db: SqliteDbLike) {
         "verified",
         u.role === "vendor" ? "verified" : "pending",
         "Seeded account",
-        now
+        defaultNow
       );
-      insertWallet.run(`wal-${u.id}`, u.id, u.preferredCurrency, now);
+      insertWallet.run(`wal-${u.id}`, u.id, u.preferredCurrency, defaultNow);
     }
   }
 
   const insertCat = db.prepare(`
-    INSERT INTO categories (id, slug, name, parent_id, image_url, description, sort_order)
+    INSERT OR IGNORE INTO categories (id, slug, name, parent_id, image_url, description, sort_order)
     VALUES (?, ?, ?, NULL, ?, ?, ?)
   `);
   for (const c of SEED_CATEGORIES) {
@@ -311,7 +309,7 @@ function seedIfEmpty(db: SqliteDbLike) {
   }
 
   const insertListing = db.prepare(`
-    INSERT INTO listings (
+    INSERT OR IGNORE INTO listings (
       id, slug, vendor_id, title, description, listing_type, category_id, sub_category_name,
       price_minor, base_currency, quantity_available, brand, grade_level, condition,
       location_city, location_country, location_address, images_json, specs_json,
@@ -319,6 +317,7 @@ function seedIfEmpty(db: SqliteDbLike) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?, ?)
   `);
   for (const item of SEED_LISTINGS) {
+    const ts = item.createdAt ?? defaultNow;
     insertListing.run(
       item.id,
       item.slug,
@@ -340,13 +339,13 @@ function seedIfEmpty(db: SqliteDbLike) {
       JSON.stringify(item.images),
       JSON.stringify(item.specs),
       item.isFeatured,
-      now,
-      now
+      ts,
+      ts
     );
   }
 
   const insertWorkshop = db.prepare(`
-    INSERT INTO workshops (id, slug, title, format, instructor_name, instructor_role, rating, price_minor, base_currency, thumbnail_url, created_at)
+    INSERT OR IGNORE INTO workshops (id, slug, title, format, instructor_name, instructor_role, rating, price_minor, base_currency, thumbnail_url, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const w of SEED_WORKSHOPS) {
@@ -361,16 +360,16 @@ function seedIfEmpty(db: SqliteDbLike) {
       w.priceMinor,
       w.baseCurrency,
       w.thumbnailUrl,
-      now
+      defaultNow
     );
   }
 
   const insertReview = db.prepare(`
-    INSERT INTO reviews (id, listing_id, reviewer_id, rating, comment, created_at)
+    INSERT OR IGNORE INTO reviews (id, listing_id, reviewer_id, rating, comment, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
   for (const r of SEED_REVIEWS) {
-    insertReview.run(r.id, r.listingId, r.reviewerId, r.rating, r.comment, now);
+    insertReview.run(r.id, r.listingId, r.reviewerId, r.rating, r.comment, defaultNow);
   }
 }
 
@@ -391,10 +390,26 @@ export function getDb(): SqliteDbLike | null {
       const dbPath = resolveWritableDbPath();
       const db = new DatabaseSync(dbPath);
       initSchema(db);
-      seedIfEmpty(db);
+      syncSeedCatalog(db);
       globalForSqlite.btswSqlite = db;
-    } catch {
+      globalForSqlite.btswSeedVersion = SEED_CATALOG_VERSION;
+    } catch (err) {
+      if (process.env.NODE_ENV !== "production") {
+        console.error("[BTSW SQLite Init Error]", err);
+      }
       globalForSqlite.btswSqlite = null;
+    }
+  } else if (
+    globalForSqlite.btswSqlite &&
+    globalForSqlite.btswSeedVersion !== SEED_CATALOG_VERSION
+  ) {
+    try {
+      syncSeedCatalog(globalForSqlite.btswSqlite);
+      globalForSqlite.btswSeedVersion = SEED_CATALOG_VERSION;
+    } catch (err) {
+      if (process.env.NODE_ENV !== "production") {
+        console.error("[BTSW SQLite Seed Sync Error]", err);
+      }
     }
   }
   return globalForSqlite.btswSqlite ?? null;

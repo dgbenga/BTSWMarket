@@ -169,3 +169,16 @@
 .btn-tactile:hover:not(:disabled) {
   transform: scale(1.01);
 }
+
+/* react-day-picker v9 Single-Knob Coral Accent & 375px Mobile Fit */
+.rdp-root {
+  --rdp-accent-color: var(--primary) !important;
+  --rdp-accent-background-color: var(--primary-soft) !important;
+  --rdp-range_middle-background-color: var(--primary-soft) !important;
+  --rdp-range_middle-color: var(--foreground) !important;
+  --rdp-day-width: min(42px, calc((100vw - 68px) / 7)) !important;
+  --rdp-day-height: 42px !important;
+  --rdp-day_button-width: min(40px, calc((100vw - 72px) / 7)) !important;
+  --rdp-day_button-height: 40px !important;
+  font-family: var(--font-sans);
+}

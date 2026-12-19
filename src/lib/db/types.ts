@@ -75,3 +75,45 @@ export interface MarketplaceStatsDTO {
   activeListings: number;
   averageRating: string;
 }
+
+export interface FilterFacetsDTO {
+  cities: string[];
+  categories: Array<{ id: string; slug: string; name: string }>;
+  subCategoriesByCategorySlug: Record<string, string[]>;
+  allSubCategories: string[];
+  catalogMaxDisplayPrice: number;
+}
+
+export interface PaginatedListingsDTO {
+  items: ListingDTO[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  appliedMinDisplayPrice: number;
+  appliedMaxDisplayPrice: number;
+  catalogMaxDisplayPrice: number;
+}
+
+export interface CartLineItemDTO {
+  lineKey: string;
+  listing: ListingDTO;
+  mode: ListingType;
+  quantity: number;
+  pickupDate?: string;
+  returnDate?: string;
+  rentalDays: number;
+  unitDisplayFormatted: string;
+  lineTotalDisplayMajor: number;
+  lineTotalFormatted: string;
+}
+
+export interface CartSummaryDTO {
+  sessionId: string;
+  items: CartLineItemDTO[];
+  lineCount: number;
+  totalQuantity: number;
+  grandTotalDisplayMajor: number;
+  grandTotalFormatted: string;
+  displayCurrency: CurrencyCode;
+}

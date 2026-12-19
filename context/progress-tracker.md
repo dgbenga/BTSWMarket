@@ -6,8 +6,8 @@
 | :--- | :--- | :--- |
 | **Phase 1** | Forensic Reference Audit, 4-Pillar Discovery, Stack Approval & Tier 3 Context Suite | `COMPLETED` |
 | **Phase 2 (Milestone 1)** | Next.js 16 + Tailwind v4 + shadcn/ui + SQLite/Drizzle Schema & Seed + Master App Shell (`HeaderNav`, `Footer`, `CookieConsentBanner`, Multi-Currency) | `COMPLETED` |
-| **Sprint 3.1** | Public Landing Page (`/`) — All 13 GearUp-parity STEM sections & animations | `VERIFYING` |
-| **Sprint 3.2** | Browse Marketplace (`/listings`) & Listing Detail + Date-Range Booking Modal (`/listings/[slug]`) | `PENDING` |
+| **Sprint 3.1** | Public Landing Page (`/`) — All 13 GearUp-parity STEM sections & animations | `COMPLETED` |
+| **Sprint 3.2** | Browse Marketplace (`/listings`) & Listing Detail + Date-Range Booking Modal (`/listings/[slug]`) | `ARCHITECTED` |
 | **Sprint 3.3** | Split-Screen Auth (`/login`, `/signup`, `/verify`) + Role-Scoped Portal Shell & Dashboard (`/dashboard`) | `PENDING` |
 | **Sprint 3.4** | Booking Cart (`/cart`), Request-to-Book Submission & Transactions Manager (`/dashboard/transactions`) | `PENDING` |
 | **Sprint 3.5** | Vendor Listings Manager (`/dashboard/listings`, `/new`) & Direct Messaging (`/dashboard/messages`) | `PENDING` |

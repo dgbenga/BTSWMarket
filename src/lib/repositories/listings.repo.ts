@@ -6,13 +6,20 @@ import {
   SEED_USERS,
   SEED_WORKSHOPS,
 } from "@/lib/db/seed-data";
-import type { CurrencyCode } from "@/lib/currency";
+import {
+  CURRENCIES,
+  convertMinorToMajor,
+  type CurrencyCode,
+} from "@/lib/currency";
 import type {
+  FilterFacetsDTO,
   ListingDTO,
   ListingType,
   MarketplaceStatsDTO,
+  PaginatedListingsDTO,
   WorkshopDTO,
 } from "@/lib/db/types";
+import type { ListingsFilterInput } from "@/lib/validations/listings";
 
 interface ListingRow {
   id: string;
@@ -49,6 +56,25 @@ interface ListingRow {
   status: string;
   created_at: string;
 }
+
+const BASE_LISTING_SELECT = `
+  SELECT
+    l.*,
+    u.full_name as vendor_name,
+    u.username as vendor_username,
+    u.avatar_url as vendor_avatar,
+    u.city as vendor_city,
+    u.country as vendor_country,
+    CASE WHEN v.id_doc_status = 'verified' AND v.phone_status = 'verified' THEN 1 ELSE 0 END as vendor_verified,
+    c.name as category_name,
+    c.slug as category_slug,
+    (SELECT COUNT(*) FROM reviews r WHERE r.listing_id = l.id) as review_count,
+    (SELECT AVG(r.rating) FROM reviews r WHERE r.listing_id = l.id) as avg_rating
+  FROM listings l
+  JOIN users u ON u.id = l.vendor_id
+  LEFT JOIN verifications v ON v.user_id = u.id
+  JOIN categories c ON c.id = l.category_id
+`;
 
 function mapListing(row: ListingRow): ListingDTO {
   let images: string[] = [];
@@ -101,10 +127,8 @@ function mapListing(row: ListingRow): ListingDTO {
   };
 }
 
-function mapSeedListingFallback(limit: number): ListingDTO[] {
+function getAllSeedListingDTOs(): ListingDTO[] {
   return [...SEED_LISTINGS]
-    .sort((a, b) => b.isFeatured - a.isFeatured)
-    .slice(0, limit)
     .map((item) => {
       const vendor = SEED_USERS.find((u) => u.id === item.vendorId);
       const cat = SEED_CATEGORIES.find((c) => c.id === item.categoryId);
@@ -142,44 +166,254 @@ function mapSeedListingFallback(limit: number): ListingDTO[] {
         isHidden: false,
         isFeatured: Boolean(item.isFeatured),
         status: "active",
-        createdAt: "2026-12-18T00:00:00.000Z",
+        createdAt: item.createdAt ?? "2026-12-18T00:00:00.000Z",
       };
+    })
+    .sort((a, b) => {
+      if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+      if (a.createdAt !== b.createdAt) return b.createdAt.localeCompare(a.createdAt);
+      return a.id.localeCompare(b.id);
     });
 }
 
-export function getFeaturedListings(limit = 6): ListingDTO[] {
+function getAllActiveListingsFromSource(): ListingDTO[] {
   const db = getDb();
   if (!db) {
-    return mapSeedListingFallback(limit);
+    return getAllSeedListingDTOs();
   }
-
   const rows = db
     .prepare(
       `
-      SELECT
-        l.*,
-        u.full_name as vendor_name,
-        u.username as vendor_username,
-        u.avatar_url as vendor_avatar,
-        u.city as vendor_city,
-        u.country as vendor_country,
-        CASE WHEN v.id_doc_status = 'verified' AND v.phone_status = 'verified' THEN 1 ELSE 0 END as vendor_verified,
-        c.name as category_name,
-        c.slug as category_slug,
-        (SELECT COUNT(*) FROM reviews r WHERE r.listing_id = l.id) as review_count,
-        (SELECT AVG(r.rating) FROM reviews r WHERE r.listing_id = l.id) as avg_rating
-      FROM listings l
-      JOIN users u ON u.id = l.vendor_id
-      LEFT JOIN verifications v ON v.user_id = u.id
-      JOIN categories c ON c.id = l.category_id
+      ${BASE_LISTING_SELECT}
       WHERE l.status = 'active' AND l.is_hidden = 0
-      ORDER BY l.is_featured DESC, l.created_at DESC
-      LIMIT ?
+      ORDER BY l.is_featured DESC, l.created_at DESC, l.id ASC
     `
     )
-    .all(limit) as unknown as ListingRow[];
+    .all() as unknown as ListingRow[];
 
   return rows.map(mapListing);
+}
+
+function getRoundedDisplayMajor(
+  priceMinor: number,
+  baseCurrency: CurrencyCode,
+  displayCurrency: CurrencyCode
+): number {
+  const converted = convertMinorToMajor(priceMinor, baseCurrency, displayCurrency);
+  return displayCurrency === "NGN"
+    ? Math.round(converted / 100) * 100
+    : Math.round(converted * 100) / 100;
+}
+
+function convertMajorBetweenCurrencies(
+  amountMajor: number,
+  fromCurrency: CurrencyCode,
+  toCurrency: CurrencyCode
+): number {
+  if (fromCurrency === toCurrency) return amountMajor;
+  const usd = amountMajor / CURRENCIES[fromCurrency].ratePerUsd;
+  const target = usd * CURRENCIES[toCurrency].ratePerUsd;
+  return toCurrency === "NGN"
+    ? Math.round(target / 100) * 100
+    : Math.round(target);
+}
+
+function computeCeilingMax(
+  items: ListingDTO[],
+  displayCurrency: CurrencyCode
+): number {
+  const step = displayCurrency === "NGN" ? 50_000 : 50;
+  const minFloor = displayCurrency === "NGN" ? 500_000 : 500;
+  let maxSeen = 0;
+  for (const item of items) {
+    const val = getRoundedDisplayMajor(
+      item.priceMinor,
+      item.baseCurrency,
+      displayCurrency
+    );
+    if (val > maxSeen) maxSeen = val;
+  }
+  const ceiled = Math.ceil(maxSeen / step) * step;
+  return Math.max(minFloor, ceiled);
+}
+
+export function getFeaturedListings(limit = 6): ListingDTO[] {
+  return getAllActiveListingsFromSource().slice(0, limit);
+}
+
+export function getListingBySlug(slug: string): ListingDTO | null {
+  const cleanSlug = slug.trim();
+  if (!cleanSlug) return null;
+
+  const db = getDb();
+  if (!db) {
+    return (
+      getAllSeedListingDTOs().find(
+        (item) => item.slug.toLowerCase() === cleanSlug.toLowerCase()
+      ) ?? null
+    );
+  }
+
+  const row = db
+    .prepare(
+      `
+      ${BASE_LISTING_SELECT}
+      WHERE LOWER(l.slug) = LOWER(?) AND l.status = 'active' AND l.is_hidden = 0
+      LIMIT 1
+    `
+    )
+    .get(cleanSlug) as ListingRow | undefined;
+
+  return row ? mapListing(row) : null;
+}
+
+export function getListingById(id: string): ListingDTO | null {
+  const cleanId = id.trim();
+  if (!cleanId) return null;
+
+  const db = getDb();
+  if (!db) {
+    return getAllSeedListingDTOs().find((item) => item.id === cleanId) ?? null;
+  }
+
+  const row = db
+    .prepare(
+      `
+      ${BASE_LISTING_SELECT}
+      WHERE l.id = ? AND l.status = 'active' AND l.is_hidden = 0
+      LIMIT 1
+    `
+    )
+    .get(cleanId) as ListingRow | undefined;
+
+  return row ? mapListing(row) : null;
+}
+
+export function getFilterFacets(displayCurrency: CurrencyCode): FilterFacetsDTO {
+  const allListings = getAllActiveListingsFromSource();
+  const citySet = new Set<string>();
+  const subByCat: Record<string, Set<string>> = {};
+  const allSubs = new Set<string>();
+
+  for (const item of allListings) {
+    if (item.locationCity) citySet.add(item.locationCity);
+    if (item.subCategoryName) {
+      allSubs.add(item.subCategoryName);
+      if (!subByCat[item.categorySlug]) {
+        subByCat[item.categorySlug] = new Set();
+      }
+      subByCat[item.categorySlug].add(item.subCategoryName);
+    }
+  }
+
+  const db = getDb();
+  const categories = db
+    ? ((db
+        .prepare("SELECT id, slug, name FROM categories ORDER BY sort_order ASC")
+        .all() as unknown as Array<{ id: string; slug: string; name: string }>) ??
+      [])
+    : SEED_CATEGORIES.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+
+  const subCategoriesByCategorySlug: Record<string, string[]> = {};
+  for (const [catSlug, set] of Object.entries(subByCat)) {
+    subCategoriesByCategorySlug[catSlug] = Array.from(set).sort((a, b) =>
+      a.localeCompare(b)
+    );
+  }
+
+  return {
+    cities: Array.from(citySet).sort((a, b) => a.localeCompare(b)),
+    categories,
+    subCategoriesByCategorySlug,
+    allSubCategories: Array.from(allSubs).sort((a, b) => a.localeCompare(b)),
+    catalogMaxDisplayPrice: computeCeilingMax(allListings, displayCurrency),
+  };
+}
+
+export function searchListings(
+  filters: ListingsFilterInput,
+  displayCurrency: CurrencyCode,
+  pageSize = 9
+): PaginatedListingsDTO {
+  const allListings = getAllActiveListingsFromSource();
+  const catalogMax = computeCeilingMax(allListings, displayCurrency);
+
+  const sourcePriceCurrency = filters.priceCurrency ?? displayCurrency;
+  const effectiveMin =
+    filters.minPrice !== undefined
+      ? convertMajorBetweenCurrencies(
+          filters.minPrice,
+          sourcePriceCurrency,
+          displayCurrency
+        )
+      : 0;
+  const effectiveMax =
+    filters.maxPrice !== undefined
+      ? convertMajorBetweenCurrencies(
+          filters.maxPrice,
+          sourcePriceCurrency,
+          displayCurrency
+        )
+      : catalogMax;
+
+  const qLower = filters.q?.toLowerCase();
+  const cityLower = filters.city?.toLowerCase();
+  const catLower = filters.category?.toLowerCase();
+  const subLower = filters.sub?.toLowerCase();
+
+  const matched = allListings.filter((item) => {
+    if (filters.type !== "all" && item.listingType !== filters.type) {
+      return false;
+    }
+    if (catLower && item.categorySlug.toLowerCase() !== catLower) {
+      return false;
+    }
+    if (subLower && item.subCategoryName.toLowerCase() !== subLower) {
+      return false;
+    }
+    if (
+      cityLower &&
+      !item.locationCity.toLowerCase().includes(cityLower) &&
+      !item.locationCountry.toLowerCase().includes(cityLower)
+    ) {
+      return false;
+    }
+    if (qLower) {
+      const haystack =
+        `${item.title} ${item.description} ${item.brand} ${item.categoryName} ${item.subCategoryName} ${item.gradeLevel}`.toLowerCase();
+      if (!haystack.includes(qLower)) return false;
+    }
+
+    const displayMajor = getRoundedDisplayMajor(
+      item.priceMinor,
+      item.baseCurrency,
+      displayCurrency
+    );
+    if (filters.minPrice !== undefined && displayMajor < effectiveMin) {
+      return false;
+    }
+    if (filters.maxPrice !== undefined && displayMajor > effectiveMax) {
+      return false;
+    }
+    return true;
+  });
+
+  const totalCount = matched.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(Math.max(1, filters.page), totalPages);
+  const start = (safePage - 1) * pageSize;
+  const pageItems = matched.slice(start, start + pageSize);
+
+  return {
+    items: pageItems,
+    totalCount,
+    page: safePage,
+    pageSize,
+    totalPages,
+    appliedMinDisplayPrice: effectiveMin,
+    appliedMaxDisplayPrice: Math.max(effectiveMin, effectiveMax),
+    catalogMaxDisplayPrice: catalogMax,
+  };
 }
 
 export function getWorkshops(limit = 4): WorkshopDTO[] {
