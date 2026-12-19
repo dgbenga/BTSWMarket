@@ -12,6 +12,7 @@ import {
   type CurrencyCode,
 } from "@/lib/currency";
 import type {
+  CategoryListingGroupDTO,
   FilterFacetsDTO,
   ListingDTO,
   ListingType,
@@ -308,10 +309,15 @@ export function getFilterFacets(displayCurrency: CurrencyCode): FilterFacetsDTO 
 
   const db = getDb();
   const categories = db
-    ? ((db
-        .prepare("SELECT id, slug, name FROM categories ORDER BY sort_order ASC")
-        .all() as unknown as Array<{ id: string; slug: string; name: string }>) ??
-      [])
+    ? (
+        (db
+          .prepare("SELECT id, slug, name FROM categories ORDER BY sort_order ASC")
+          .all() as unknown as Array<{ id: string; slug: string; name: string }>) ?? []
+      ).map((c) => ({
+        id: String(c.id),
+        slug: String(c.slug),
+        name: String(c.name),
+      }))
     : SEED_CATEGORIES.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   const subCategoriesByCategorySlug: Record<string, string[]> = {};
@@ -404,8 +410,45 @@ export function searchListings(
   const start = (safePage - 1) * pageSize;
   const pageItems = matched.slice(start, start + pageSize);
 
+  const db = getDb();
+  const orderedCategories = db
+    ? (
+        (db
+          .prepare(
+            "SELECT id, slug, name, description FROM categories ORDER BY sort_order ASC"
+          )
+          .all() as unknown as Array<{
+          id: string;
+          slug: string;
+          name: string;
+          description: string;
+        }>) ?? []
+      ).map((c) => ({
+        id: String(c.id),
+        slug: String(c.slug),
+        name: String(c.name),
+        description: String(c.description),
+      }))
+    : SEED_CATEGORIES.map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        description: c.description,
+      }));
+
+  const categoryGroups: CategoryListingGroupDTO[] = orderedCategories
+    .map((cat) => ({
+      categoryId: cat.id,
+      categorySlug: cat.slug,
+      categoryName: cat.name,
+      categoryDescription: cat.description,
+      items: matched.filter((item) => item.categorySlug === cat.slug),
+    }))
+    .filter((group) => group.items.length > 0);
+
   return {
     items: pageItems,
+    categoryGroups,
     totalCount,
     page: safePage,
     pageSize,

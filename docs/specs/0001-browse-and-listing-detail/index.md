@@ -1,6 +1,6 @@
 # Spec 0001: Browse Marketplace (`/listings`), Listing Detail + Booking Modal (`/listings/[slug]`), & Interim Cart (`/cart`)
 
-- **Status:** `Proposed — Cross-Model Hardened` (Awaiting Builder `"Proceed"` Gate)
+- **Status:** `Accepted` (Verified & Pushed)
 - **Sprint:** Sprint 3.2
 - **Cross-Model Audit:** Independent `Pro` Critic Pass Completed — 5 P0 Blockers & 6 P1 Edge Cases Resolved
 - **External Credentials Needed:** None (100% local SQLite + Vercel serverless-safe seed fallback)

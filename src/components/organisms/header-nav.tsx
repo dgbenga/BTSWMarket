@@ -143,7 +143,7 @@ export function HeaderNav({ currentCurrency, cartCount = 0 }: HeaderNavProps) {
                 : "text-foreground hover:bg-surface-subtle"
             )}
           >
-            Browse All
+            Marketplace
           </Link>
           <Link
             href="/#workshops"
@@ -297,6 +297,12 @@ export function HeaderNav({ currentCurrency, cartCount = 0 }: HeaderNavProps) {
             </Button>
           </div>
           <nav className="flex flex-col space-y-1">
+            <Link
+              href="/listings"
+              className="rounded-lg px-3 py-3 text-base font-semibold text-foreground hover:bg-surface-subtle"
+            >
+              Marketplace
+            </Link>
             <Link
               href="/listings?type=rent"
               className="rounded-lg px-3 py-3 text-base font-semibold text-foreground hover:bg-surface-subtle"

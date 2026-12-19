@@ -84,8 +84,17 @@ export interface FilterFacetsDTO {
   catalogMaxDisplayPrice: number;
 }
 
+export interface CategoryListingGroupDTO {
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  categoryDescription: string;
+  items: ListingDTO[];
+}
+
 export interface PaginatedListingsDTO {
   items: ListingDTO[];
+  categoryGroups: CategoryListingGroupDTO[];
   totalCount: number;
   page: number;
   pageSize: number;

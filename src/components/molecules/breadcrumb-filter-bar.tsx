@@ -106,7 +106,7 @@ export function BreadcrumbFilterBar({
             }
             className="min-h-11 appearance-none border-b-2 border-foreground/80 bg-transparent py-1.5 pr-7 pl-1 font-display text-sm font-bold text-foreground transition-colors hover:border-primary focus:border-primary focus:outline-none cursor-pointer sm:text-base"
           >
-            <option value="">All STEM Categories</option>
+            <option value="">All Categories</option>
             {facets.categories.map((cat) => (
               <option key={cat.id} value={cat.slug}>
                 {cat.name}

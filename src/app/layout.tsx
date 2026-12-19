@@ -14,6 +14,7 @@ import {
   isValidCurrency,
   type CurrencyCode,
 } from "@/lib/currency";
+import { getCartSummary } from "@/lib/repositories/cart.repo";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -44,6 +45,7 @@ export default async function RootLayout({
   const currentCurrency: CurrencyCode = isValidCurrency(cookieVal)
     ? cookieVal
     : DEFAULT_CURRENCY;
+  const cartSummary = await getCartSummary(currentCurrency);
 
   return (
     <html lang="en" className={`${outfit.variable} ${inter.variable}`}>
@@ -51,7 +53,10 @@ export default async function RootLayout({
         <React.Suspense fallback={null}>
           <RouteProgressBar />
         </React.Suspense>
-        <HeaderNav currentCurrency={currentCurrency} cartCount={0} />
+        <HeaderNav
+          currentCurrency={currentCurrency}
+          cartCount={cartSummary.lineCount}
+        />
         <main>{children}</main>
         <Footer />
         <CookieConsentBanner />

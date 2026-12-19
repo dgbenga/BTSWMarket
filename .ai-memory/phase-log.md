@@ -15,3 +15,7 @@
 ## [2026-12-18] Phase 2 (Milestone 1) — COMPLETED & Sprint 3.1 Built (`VERIFYING`)
 - **Milestone 1 Verified:** 6/6 automated browser checks passed on `http://localhost:3005` with zero console errors, zero 404s, and zero accessibility issues.
 - **Sprint 3.1 Delivered:** Upgraded `HeaderNav` Mega-Menus to smooth hover-activated behavior with safe hover bridge, and built all 13 GearUp-parity STEM landing sections (`HeroSection`, `TrustStrip`, `PillarShowcase`, 4×2 `CategoryTile` grid, 3×2 `ListingCard` grid with favorite toggle & verified badges, `UseCaseBento`, `SpotlightBento`, `WorkshopsSection`, Swiper `TestimonialCarousel`, 3-slide `DarkValueSpotlight`, `FaqAccordion`, and `Footer`). `tsc --noEmit` passed with 0 errors.
+
+## [2026-12-19] Sprint 3.2 Built (`VERIFYING`) — Browse `/listings`, Listing Detail `/listings/[slug]` & Working `/cart`
+- **Cross-Model Hardening Applied:** Resolved all 5 P0 blockers from independent `Pro` architecture review (`INSERT OR IGNORE` 14-kit seed upgrade on existing `data/btsw.db`, `priceCurrency`-tagged dynamic price range filtering, `UTC+1`-safe `src/lib/dates.ts` date math, compact tuple `btsw_cart_v1` cookie + SQLite `cart_items` write-through, and working `/cart` + `SupplierInquiryModal` so zero buttons 404).
+- **Typecheck Passed:** `npx tsc --noEmit` passed with 0 errors across all new routes and components.
