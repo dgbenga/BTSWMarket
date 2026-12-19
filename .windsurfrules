@@ -1,0 +1,6 @@
+# Windsurf Rules — BTSW Marketplace
+Read and obey `AGENTS.md` and `context/*.md` before editing code.
+- Always output the Pre-Flight Grounding Card prior to writing files.
+- Enforce Single-Knob CSS Variables, Anti-Pill Law, Monospace Quarantine, and Dev Harness Quarantine.
+- Maintain SQLite-first, Supabase-ready repository separation.
+- Enforce the Mandatory Stop & Test Gate after every completed feature slice.
